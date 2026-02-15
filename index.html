@@ -1,0 +1,435 @@
+
+<!--
+===========================================================
+ Slider de Imágenes Local – HTML5
+-----------------------------------------------------------
+ Autor: Cristian M. Veliz Cano
+ Proyecto: Slider de Imágenes Local
+ Licencia: MIT License
+ Año: 2026
+ -----------------------------------------------------------
+ Descripción:
+ Aplicación Open-Source desarrollada con tecnologías web
+ (HTML5, CSS y JavaScript) para la visualización de
+ imágenes locales en modo slider, sin necesidad de
+ conexión a Internet.
+
+ Permite cargar imágenes desde cualquier directorio,
+ gestionar una playlist visual, activar modo automático,
+ modo aleatorio (shuffle), pantalla completa, temas
+ claro/oscuro y control completo desde una interfaz
+ moderna y ligera.
+
+ Diseñado para funcionar de manera portable y ser
+ integrado con Python mediante PyWebView o PyInstaller.
+
+ Este software puede ser utilizado, modificado y
+ redistribuido bajo los términos de la Licencia MIT.
+===========================================================
+-->
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Slide-Image VIP</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="favicon.ico" href="favicon.ico">
+<style>
+:root {
+    --bg: #0f0f0f;
+    --panel: #161616;
+    --text: #ffffff;
+    --accent: #3a7afe;
+}
+
+body.light {
+    --bg: #f2f2f2;
+    --panel: #ffffff;
+    --text: #111111;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, sans-serif;
+    transition: background .4s, color .4s;
+}
+
+.app {
+    max-width: 1100px;
+    margin: auto;
+    padding: 30px 20px;
+}
+
+/* VISOR */
+.viewer {
+    position: relative;
+    background: #000;
+    border-radius: 16px;
+    overflow: hidden;
+    /* --- NUEVO: Mantiene una altura fija --- */
+    width: 100%;
+    height: 600px; /* Altura fija */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.viewer img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    /* --- NUEVO: Transición de fade-in para la imagen --- */
+    opacity: 0;
+    transition: opacity 0.4s ease-in-out;
+}
+
+/* --- NUEVO: La imagen se hace visible cuando se carga --- */
+.viewer img.loaded {
+    opacity: 1;
+}
+
+/* --- NUEVO: Estilos para el modo pantalla completa --- */
+.viewer:fullscreen {
+    background: black;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.viewer:fullscreen img {
+    width: 100vw;
+    height: 100vh;
+    object-fit: contain;
+}
+
+/* FLECHAS */
+.nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    background: rgba(0,0,0,.4);
+    border: none;
+    color: white;
+    font-size: 32px;
+    padding: 12px;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.1s;
+}
+
+.nav:hover { background: rgba(0,0,0,.7); }
+.nav:active { transform: translateY(-50%) scale(0.95); }
+.nav.left { left: 10px; }
+.nav.right { right: 10px; }
+
+/* CONTROLES */
+.controls {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin: 20px 0;
+    flex-wrap: wrap;
+}
+
+.controls button {
+    background: var(--panel);
+    color: var(--text);
+    border: none;
+    padding: 10px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    /* --- NUEVO: Animación sutil para el botón de play/pausa --- */
+    transition: transform 0.15s ease;
+}
+
+.controls button:hover { transform: scale(1.05); }
+.controls button:active { transform: scale(0.95); }
+
+/* DIVISOR */
+.divider {
+    height: 1px;
+    background: rgba(255,255,255,.2);
+    margin: 15px 0;
+}
+
+/* PLAYLIST */
+.playlist {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px;
+    padding-bottom: 20px;
+}
+
+.playlist img {
+    width: 100%;
+    height: 80px;
+    object-fit: cover;
+    border-radius: 8px;
+    cursor: pointer;
+    opacity: .7;
+    transition: opacity .3s, transform .3s;
+}
+
+.playlist img:hover {
+    opacity: 1;
+    transform: scale(1.05);
+}
+
+.playlist img.active {
+    outline: 3px solid var(--accent);
+    opacity: 1;
+}
+
+.hidden {
+    display: none;
+}
+
+.viewer.drag-over {
+    outline: 3px dashed var(--accent);
+    outline-offset: -10px;
+}
+
+/* --- NUEVO: Estilo para el botón de shuffle activado --- */
+.shuffle-on {
+    background-color: var(--accent) !important;
+    color: #fff !important;
+}
+</style>
+</head>
+<body>
+    <div class="app">
+        <!-- VISOR -->
+        <div class="viewer" id="viewer">
+            <img id="mainImage" alt="Imagen actual">
+            <button class="nav left" id="prevBtn">&#10094;</button>
+            <button class="nav right" id="nextBtn">&#10095;</button>
+        </div>
+        <!-- CONTROLES -->
+        <div class="controls">
+            <button id="playPause" title="Reproducir / Pausar">⏸</button>
+            <button id="shuffle" title="Modo aleatorio">🔃</button>
+			<button id="togglePlaylist" title="Mostrar / Ocultar playlist">📂 Playlist</button>
+			<button id="selectFiles" title="Cargar imágenes">📁 Elegir archivos</button>
+			<button id="clearAll" title="Limpiar todo">🧹 Limpiar</button>
+			<button id="toggleTheme" title="Cambiar tema">🌙</button>
+			<button id="fullscreenBtn" title="Pantalla completa">🔳</button>
+            <!-- input oculto -->
+            <input type="file" id="fileInput" multiple accept="image/*" hidden>
+        </div>
+        <div class="divider"></div>
+        <!-- PLAYLIST -->
+        <div class="playlist hidden" id="playlist"></div>
+    </div>
+    <script>
+		// --- ELEMENTOS DEL DOM ---
+    	const fileInput = document.getElementById('fileInput');
+		const selectFilesBtn = document.getElementById('selectFiles');
+		/* PARCHE BOTÓN ELEGIR ARCHIVOS (LOCAL) */
+		selectFilesBtn.onclick = () => {
+		    fileInput.value = "";   // permite volver a elegir los mismos archivos
+		    fileInput.click();
+		};
+		const clearAllBtn = document.getElementById('clearAll');
+		const mainImage = document.getElementById('mainImage');
+		const playlist = document.getElementById('playlist');
+		const prevBtn = document.getElementById('prevBtn');
+		const nextBtn = document.getElementById('nextBtn');
+		const playPauseBtn = document.getElementById('playPause');
+		const togglePlaylistBtn = document.getElementById('togglePlaylist');
+		const toggleThemeBtn = document.getElementById('toggleTheme');
+		const viewer = document.getElementById('viewer'); // --- NUEVO: Referencia al visor ---
+		const fullscreenBtn = document.getElementById('fullscreenBtn'); // --- NUEVO: Botón fullscreen ---
+
+		let images = [];
+		let index = 0;
+		let playing = true;
+		let timer = null;
+		let currentSrc = ''; // --- NUEVO: Para la vista previa ---
+
+		/* BOTÓN ELEGIR ARCHIVOS */
+		selectFilesBtn.onclick = () => fileInput.click();
+
+		/* CARGA */
+		fileInput.addEventListener('change', e => {
+		    for (const file of e.target.files) {
+		        const url = URL.createObjectURL(file);
+		        images.push(url);
+		    }
+		    buildPlaylist();
+		    index = 0;
+		    showImage(index);
+		    startAuto();
+		});
+		/* --- NUEVO: CONTROLES POR TECLADO --- */
+		document.addEventListener("keydown", e => {
+		    if (!images.length) return;
+		    if (e.code === "Space") {
+		        e.preventDefault();
+		        playPauseBtn.click();
+		    }
+		    if (e.code === "ArrowRight") nextBtn.click();
+		    if (e.code === "ArrowLeft") prevBtn.click();
+		});
+		/* PLAYLIST */
+		function buildPlaylist() {
+		    playlist.innerHTML = '';
+		    images.forEach((src, i) => {
+		        const img = document.createElement('img');
+		        img.src = src;
+		        img.dataset.index = i;
+		        img.onclick = () => { index = i; showImage(index); };
+		        
+		        // --- NUEVO: Vista previa al pasar el ratón ---
+		        img.addEventListener('mouseenter', () => {
+		            if (images.length > 0) {
+		                currentSrc = mainImage.src; // Guarda la imagen actual
+		                mainImage.src = src;
+		            }
+		        });
+
+		        img.addEventListener('mouseleave', () => {
+		            if (mainImage.src !== images[index]) { // Si la imagen en el visor no es la "activa"
+		                mainImage.src = images[index]; // Restaura la imagen activa
+		            }
+		        });
+
+		        playlist.appendChild(img);
+		    });
+		}
+		// --- DRAG & DROP ---
+		viewer.addEventListener('dragover', (e) => {
+		    e.preventDefault();
+		    viewer.classList.add('drag-over');
+		});
+
+		viewer.addEventListener('dragleave', () => {
+		    viewer.classList.remove('drag-over');
+		});
+
+		viewer.addEventListener('drop', (e) => {
+		    e.preventDefault();
+		    viewer.classList.remove('drag-over');
+		    handleFiles(e.dataTransfer.files);
+		});
+		/* MOSTRAR */
+		function showImage(i) {
+		    if (!images.length) return;
+		    
+		    // --- NUEVO: Lógica de fade-in ---
+		    mainImage.classList.remove('loaded');
+		    
+		    setTimeout(() => {
+		        mainImage.src = images[i];
+		        mainImage.onload = () => {
+		            mainImage.classList.add('loaded');
+		        };
+		        [...playlist.children].forEach((el, idx) => el.classList.toggle('active', idx === i));
+		    }, 50); // Pequeña demora para que la transición sea visible
+		}
+
+		/* AUTO */
+		function startAuto() {
+		    stopAuto();
+		    // --- Tiempo ajustado a 8 segundos ---
+		    timer = setInterval(() => {
+		        if (shuffle) {
+		            index = Math.floor(Math.random() * images.length);
+		        } else {
+		            index = (index + 1) % images.length;
+		        }
+		        showImage(index);
+		    }, 8000);
+		}
+
+		function stopAuto() {
+		    if (timer) clearInterval(timer);
+		}
+
+		/* CONTROLES */
+		prevBtn.onclick = () => {
+		    if (!images.length) return;
+		    index = (index - 1 + images.length) % images.length;
+		    showImage(index);
+		};
+		nextBtn.onclick = () => {
+		    if (!images.length) return;
+		    index = (index + 1) % images.length;
+		    showImage(index);
+		};
+		playPauseBtn.onclick = () => {
+		    playing = !playing;
+		    playPauseBtn.textContent = playing ? '⏸️' : '▶';
+		    playing ? startAuto() : stopAuto();
+		};
+		togglePlaylistBtn.onclick = () => {
+		    const visible = !playlist.classList.contains('hidden');
+		    playlist.classList.toggle('hidden');
+
+		    togglePlaylistBtn.textContent = visible ? '📁 Mostrar' : '📂 Playlist';
+		    togglePlaylistBtn.title = visible
+		        ? 'Mostrar playlist'
+		        : 'Ocultar playlist';
+		};
+		toggleThemeBtn.onclick = () => {
+		    document.body.classList.toggle('light');
+		    const isLight = document.body.classList.contains('light');
+
+		    toggleThemeBtn.textContent = isLight ? '☀️' : '🌙';
+		    toggleThemeBtn.title = isLight
+		        ? 'Cambiar a modo oscuro'
+		        : 'Cambiar a modo claro';
+		};
+		// --- NUEVO: Funcionalidad Fullscreen ---
+		fullscreenBtn.onclick = () => {
+		    if (!document.fullscreenElement) {
+		        viewer.requestFullscreen().catch(err => {
+		            console.log(`Error attempting to enable fullscreen: ${err.message}`);
+		        });
+		    } else {
+		        document.exitFullscreen();
+		    }
+		};
+
+		/* LIMPIAR TODO */
+		clearAllBtn.onclick = () => {
+		    stopAuto();
+		    images.forEach(url => URL.revokeObjectURL(url));
+		    images = [];
+		    index = 0;
+		    playlist.innerHTML = '';
+		    mainImage.src = '';
+		    mainImage.classList.remove('loaded');
+		    fileInput.value = '';
+		};
+
+		function handleFiles(fileList) {
+		    for (const file of fileList) {
+		        if (!file.type.startsWith('image/')) continue;
+		        const url = URL.createObjectURL(file);
+		        images.push(url);
+		    }
+		    buildPlaylist();
+		    index = 0;
+		    showImage(index);
+		    startAuto();
+		}
+
+		// --- SHUFFLE (CON FEEDBACK VISUAL) ---
+		let shuffle = false;
+		const shuffleBtn = document.getElementById('shuffle');
+
+		shuffleBtn.onclick = () => {
+		    shuffle = !shuffle;
+		    shuffleBtn.classList.toggle('shuffle-on', shuffle);
+		    shuffleBtn.title = shuffle ? 'Shuffle ON' : 'Shuffle OFF';
+		};
+	</script>
+</body>
+</html>
